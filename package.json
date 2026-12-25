@@ -1,0 +1,64 @@
+{
+  "name": "meaning-diff",
+  "version": "0.1.0",
+  "description": "See what a changed regex or cron schedule now does differently, with real examples.",
+  "keywords": [
+    "regex",
+    "regexp",
+    "cron",
+    "diff",
+    "code-review",
+    "pull-request",
+    "github-actions",
+    "kubernetes"
+  ],
+  "license": "MIT",
+  "author": "Aadi071",
+  "homepage": "https://github.com/Aadi071/meaning-diff#readme",
+  "bugs": "https://github.com/Aadi071/meaning-diff/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aadi071/meaning-diff.git"
+  },
+  "type": "module",
+  "bin": {
+    "meaning-diff": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema/*": "./schema/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "schema"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "npm run build && tsc",
+    "test": "npm run build && vitest run",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@actions/core": "^3.0.1",
+    "@actions/github": "^9.1.1",
+    "@babel/parser": "^7.29.21",
+    "@eslint-community/regexpp": "^4.12.4",
+    "@gruhn/regex-utils": "^2.11.0",
+    "cronstrue": "^3.71.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "ajv": "^8.20.0",
+    "croner": "^11.2.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
