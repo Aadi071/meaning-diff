@@ -1,0 +1,21 @@
+name: Wrong result
+description: An example is wrong, a difference is missing, or a change was not found
+labels: [bug]
+body:
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of `meaning-diff`
+      description: Remove anything private first. `meaning-diff regex '<old>' '<new>'` is enough when it shows the problem
+      render: text
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and why
+      description: For example, a text that matches only one of the two regexes
+    validations: { required: true }
+  - type: input
+    id: versions
+    attributes:
+      label: Versions of meaning-diff and Node
