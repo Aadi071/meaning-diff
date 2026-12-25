@@ -87,9 +87,9 @@ describe("comparing regexes", () => {
   });
 
   test("a regex that is too large for the exact comparison is sampled", async () => {
-    const result = await compareRegexes(/^x{0,900}$/, /^x{0,800}$/);
-    expect(result.certainty).toBe("sampled");
-    expect(result.lost[0]!.length).toBeGreaterThan(800);
+    const result = await compareRegexes(/^x{0,1900}$/, /^x{0,1800}$/);
+    expect(result).toMatchObject({ certainty: "sampled", because: "a repeat count over 1,000" });
+    expect(result.lost[0]!.length).toBeGreaterThan(1800);
     expect(result.gained).toEqual([]);
   });
 
