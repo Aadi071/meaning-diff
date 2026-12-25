@@ -117,9 +117,9 @@ test("F7: differences that were found before a regex hangs are kept", async () =
   expect(result.certainty).toBe("sampled");
   expect(result.notes!.join()).toMatch(/still busy after 1 second, with .*, so the samples stopped after/);
   // The exact comparison found nothing, but it was not checked with all samples.
-  const equal = await compare(/^(a+)+$/, /^(a+)+(?:)$/);
+  const equal = await compare(/^(a+)+$/, /^(a+)+(?:)$/, ["a", "aa", `${"a".repeat(60)}b`]);
   expect(equal).toMatchObject({ certainty: "sampled", because: "samples that did not finish" });
-  expect(equal.summary).toMatch(/^No difference found in [\d,]+ samples\.$/);
+  expect(equal.summary).toBe("No difference found in 2 samples.");
 });
 
 test("F8: daily to Monday gives 28 → 4", async () => {
