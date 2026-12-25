@@ -1,0 +1,89 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "meaning-diff report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["base", "head", "labels", "changes", "added", "removed", "unread"],
+  "definitions": {
+    "side": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "line", "text"],
+      "properties": {
+        "file": { "type": "string", "description": "Path from the repo root. Empty for a value from the command line" },
+        "line": { "type": "integer", "minimum": 0 },
+        "text": { "type": "string" }
+      }
+    },
+    "single": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "file", "line", "address", "text"],
+      "properties": {
+        "kind": { "type": "string" },
+        "file": { "type": "string" },
+        "line": { "type": "integer", "minimum": 0 },
+        "address": { "type": "string" },
+        "text": { "type": "string" }
+      }
+    },
+    "examples": { "type": "array", "items": { "type": "string" } }
+  },
+  "properties": {
+    "base": { "type": "string", "description": "Commit that the change is compared with" },
+    "head": { "type": "string", "description": "Commit that was checked, or \"working folder\"" },
+    "labels": {
+      "type": "object",
+      "description": "How the examples of each kind are introduced",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["lost", "gained", "quote"],
+        "properties": { "lost": { "type": "string" }, "gained": { "type": "string" }, "quote": { "type": "boolean" } }
+      }
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "address", "before", "after", "certainty", "lost", "gained"],
+        "properties": {
+          "kind": { "type": "string", "description": "\"regex\", \"cron\", or the kind of a plugin" },
+          "address": { "type": "string", "description": "The name it belongs to, such as \"PHONE\"" },
+          "before": { "$ref": "#/definitions/side" },
+          "after": { "$ref": "#/definitions/side" },
+          "certainty": { "enum": ["exact", "sampled", "unknown"], "description": "\"sampled\" means that examples were tried, so a difference can be missing" },
+          "lost": { "$ref": "#/definitions/examples", "description": "Examples that only the old version has" },
+          "gained": { "$ref": "#/definitions/examples", "description": "Examples that only the new version has" },
+          "altered": {
+            "type": "array",
+            "description": "Examples that both versions have, with another outcome",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["example", "before", "after"],
+              "properties": { "example": { "type": "string" }, "before": { "type": "string" }, "after": { "type": "string" } }
+            }
+          },
+          "summary": { "type": "string" },
+          "because": { "type": "string", "description": "Why the result is not exact" },
+          "samples": { "type": "integer", "minimum": 0 },
+          "notes": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "added": { "type": "array", "items": { "$ref": "#/definitions/single" } },
+    "removed": { "type": "array", "items": { "$ref": "#/definitions/single" } },
+    "unread": {
+      "type": "array",
+      "description": "Files that could not be read. They are not counted as unchanged",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "problem"],
+        "properties": { "file": { "type": "string" }, "problem": { "type": "string" } }
+      }
+    }
+  }
+}
