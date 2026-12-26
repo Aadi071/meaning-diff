@@ -55,7 +55,35 @@ describe("pairing", () => {
     expect(names(pair([item("f", "a"), item("f", "b")], [item("f", "a"), item("f", "x")]))).toEqual({ changed: ["b>x"], added: [], removed: [] });
   });
 
-  test("several changes of one name are paired in order, and marked as a guess", () => {
+  test("the most alike ones are paired, and the result is in the order of the new code", () => {
+    // Real changes in highlight.js and jspec: something new was added in front.
+    const [hex, dec] = ["/0[xX][0-9a-fA-F]+([pP][+-]?\\d+)?[Li]?/", "/(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?[Li]?/"];
+    const [newHex, newDec] = ["/0[xX][0-9a-fA-F]+(?:[pP][+-]?\\d+)?[Li]?/", "/(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?[Li]?/"];
+    const start = "/[^a-zA-Z0-9._]/";
+    expect(names(pair([item("f", hex), item("f", dec)], [item("f", start), item("f", newDec), item("f", start), item("f", newHex)]))).toEqual({ changed: [`${dec}>${newDec}`, `${hex}>${newHex}`], added: [start, start], removed: [] });
+  });
+
+  test("one that was removed is not paired with something new in another place", () => {
+    // This happened in this repo: `/^foo$/i` left a list, and an unrelated regex was added further down.
+    const [first, last] = [item("", "/\\bfoo\\b/"), item("", "/^foo$/m")];
+    expect(names(pair([first, item("", "/^foo$/i"), last], [first, last, item("", "/still busy after 1 second/")]))).toEqual({ changed: [], added: ["/still busy after 1 second/"], removed: ["/^foo$/i"] });
+    // In the same place, it can be the new version, although it looks different.
+    expect(names(pair([first, item("", "/^foo$/i"), last], [first, item("", "/still busy/"), last]))).toEqual({ changed: ["/^foo$/i>/still busy/"], added: [], removed: [] });
+  });
+
+  test("a pair is a guess when another one would be just as good", () => {
+    expect(names(pair([item("s", "0 1 * * *"), item("s", "0 2 * * *")], [item("s", "0 3 * * *"), item("s", "0 4 * * *")])).changed).toEqual(["0 1 * * *>0 3 * * *?", "0 2 * * *>0 4 * * *?"]);
+    expect(names(pair([item("s", "0 1 * * *"), item("s", "0 2 * * *")], [item("s", "0 1 * * 1"), item("s", "0 2 * * 1")])).changed).toEqual(["0 1 * * *>0 1 * * 1", "0 2 * * *>0 2 * * 1"]);
+  });
+
+  test("many changes of one name do not take long", () => {
+    const list = (count: number, end: string): Item[] => Array.from({ length: count }, (_, i) => item("f", `/^item ${i} ${end}$/`));
+    const start = performance.now();
+    for (const count of [300, 1000]) expect(pair(list(count, "old"), list(count, "new")).changed).toHaveLength(count);
+    expect(performance.now() - start).toBeLessThan(20_000);
+  });
+
+  test("changes that do not look alike are paired by place, and marked as a guess", () => {
     expect(names(pair([item("f", "a"), item("f", "b")], [item("f", "x"), item("f", "y"), item("f", "z")]))).toEqual({ changed: ["a>x?", "b>y?"], added: ["z"], removed: [] });
   });
 
