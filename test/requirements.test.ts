@@ -33,7 +33,7 @@ test("F2: a regex that moved 50 lines, or to a renamed file, is still paired", a
 
 test("F3: up to three examples per direction, with spaces and hidden characters visible", async () => {
   const { lost, gained } = await compare(/^[a-c]$/, /^[x-z\s]{1,9}$/);
-  expect([lost.length, gained.length]).toEqual([1, 3]);
+  expect([lost.length, gained.length]).toEqual([3, 3]);
   const { stdout } = await cli(["regex", "^\\S*$", "^\\S*[ \\t\\u00a0]?$"], temporaryFolder());
   expect(stdout).toMatch(/Now matches: .*" "/);
   const hidden = await cli(["regex", "^a$", "^a[\\t\\u00a0\\u200b]?$"], temporaryFolder());
