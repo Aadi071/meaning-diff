@@ -104,7 +104,7 @@ Every result says how it was found.
 - **Regexes** in JavaScript and TypeScript files: `/literals/`, and `new RegExp("...")` with plain text.
 - **Cron schedules** in GitHub Actions workflows and Kubernetes CronJobs, with their time zones. When both day fields are set, a day needs to match only one of them, and the report warns about that.
 
-Old and new are paired by file and name, so code can move within a file, and files can be renamed. When a name has several changes, they are paired in order, and the report says so.
+Old and new are paired by file and name, so code can move within a file, and files can be renamed. When several have changed under one name, the most alike ones are paired. When that is not clear, their place in the code decides, and the report says so.
 
 ## Limits
 

@@ -69,7 +69,7 @@ export async function check({ dir, base, head, pullRequest, plugins = [] }: Opti
     for (const { before, after, guessed } of changed) {
       jobs.push(async () => {
         const result = await plugin.compare(before.value, after.value, { file: after.file, address: after.address, tests });
-        const notes = [...(result.notes ?? []), ...(guessed ? ["Several changes have this name. They were paired in order, so check that these two belong together."] : [])];
+        const notes = [...(result.notes ?? []), ...(guessed ? ["Several items changed here, and it is not clear which belong together. These two were paired by their place in the code."] : [])];
         const side = ({ file, line, text }: Item): Change["before"] => ({ file, line, text });
         return { kind: plugin.kind, address: after.address, before: side(before), after: side(after), ...result, notes };
       });
