@@ -11,7 +11,7 @@ src/validate.js:1 > ZIP
   - /^\d{5}$/
   + /^\d{5}(-\d{4})?$/
   Looser: everything that matched before still matches.
-  Now matches: "12345-7890"
+  Now matches: "12345-7890", "00040-2123", "00052-8313"
   Note: Captured groups changed: none before, 1 now. Code that reads them may be affected.
   Certainty: exact
 

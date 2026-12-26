@@ -121,8 +121,9 @@ function conclude(before: Regex, after: Regex, { exact, because, lost, gained, o
     // An empty side has no example that JavaScript could confirm, so the samples must agree with it.
     const wrong = (["lost", "gained"] as const).some((side) => !exact[side].length && { lost, gained }[side].length);
     const unchecked = Boolean(stopped) && (!exact.lost.length || !exact.gained.length);
-    // A text from the project says more to the reader than one that was made up.
-    const best = (proven: string[], tested: string[]): string[] => (proven.length ? [...new Set([...tested.filter((text) => own.has(text)), ...proven])].slice(0, EXAMPLES) : tested);
+    // A text from the project says more to the reader than one that was made up. The samples fill up the list, because
+    // the exact comparison gives one text for each situation: "x" for `[xy]`, but not "y".
+    const best = (proven: string[], tested: string[]): string[] => [...new Set([...tested.filter((text) => own.has(text)), ...proven, ...tested])].slice(0, EXAMPLES);
     result = { lost: best(exact.lost, lost), gained: best(exact.gained, gained) };
     if (wrong) because = "a mistake in the comparison library, which the samples showed";
     else if (unchecked) because = "samples that did not finish";
