@@ -11,7 +11,7 @@ export function randomRegexes(seed: number) {
   const pick = <T>(list: readonly T[]): T => list[below(list.length)]!;
 
   // The odd ones are valid JavaScript that is easy to misread, such as octal codes and ranges that are none.
-  const atoms = ["a", "b", "a", "b", "-", "1", ".", "\\w", "\\W", "\\d", "\\s", "[ab]", "[^a]", "[^]", "[]", "[\\w-]", "\\n", "[^\\w]", "\\x61", "\\u0062", "\\012", "[a-\\d]", "[\\d-b]", "\\cJ", "\\x{2}", "\\-", "[\\x2d-1]", "]", "a{", "\\a"];
+  const atoms = ["a", "b", "a", "b", "-", "1", ".", "\\w", "\\W", "\\d", "\\s", "[ab]", "[^a]", "[^]", "[]", "[\\w-]", "\\n", "[^\\w]", "\\x61", "\\u0062", "\\012", "[a-\\d]", "[\\d-b]", "\\cJ", "\\x{2}", "\\-", "[\\x2d-1]", "]", "a{", "\\a", "A", "[A-b]", "[^B]"];
   const counts = ["", "", "", "", "", "*", "+", "?", "{2}", "{1,2}", "{0,1}", "{0,3}", "{1,3}?", "{2,5}", "{2,}", "{0}", "*?", "+?"];
   const term = (depth: number): string => {
     const kind = below(24);
@@ -29,8 +29,10 @@ export function randomRegexes(seed: number) {
     const parts = [...terms(2), term(2)];
     const other = [...parts];
     other.splice(below(parts.length + 1), below(2), ...(below(3) ? [term(1)] : []));
-    const [flags, more] = [pick(["", "", "s"]), below(6) ? "" : `|${choice(1)}`];
-    return [`${start}${parts.join("")}${end}${more}/${flags}`, `${start}${other.join("")}${end}${more}/${flags}`];
+    const [flags, more] = [pick(["", "s", "i"]), below(6) ? "" : `|${choice(1)}`];
+    // Now and then, the i flag is all that changes.
+    const later = below(8) ? flags : flags === "i" ? "" : "i";
+    return [`${start}${parts.join("")}${end}${more}/${flags}`, `${start}${other.join("")}${end}${more}/${later}`];
   };
   return { pair };
 }

@@ -2,10 +2,10 @@ import { Cron } from "croner";
 import { expect, test } from "vitest";
 import { countRuns, parseSchedule } from "../dist/cron/schedule.js";
 import { compareExactly } from "../dist/regex/exact.js";
-import { engine, letters, NotExact, parse } from "../dist/regex/syntax.js";
+import { engine, forLibrary, letters, NotExact } from "../dist/regex/syntax.js";
 import { everyText, literal, randomRegexes } from "./random-regex.js";
 
-const TEXTS = everyText(["a", "b", "-", "1", "\n"], 4);
+const TEXTS = everyText(["a", "b", "A", "-", "1", "\n"], 4);
 
 // The comparison library makes silent mistakes. This checks that none of them gets through.
 test.for([1, 2, 3])("random regexes: exact results agree with JavaScript, seed %i", (seed) => {
@@ -21,7 +21,8 @@ test.for([1, 2, 3])("random regexes: exact results agree with JavaScript, seed %
     }
     let result: ReturnType<typeof compareExactly>;
     try {
-      result = compareExactly(before, after);
+      // Some take the library minutes, so each gets a limit, as in the tool itself.
+      result = compareExactly(before, after, undefined, 40);
     } catch (error) {
       // The safe list is there so that this never has to be noticed later.
       if (error instanceof NotExact) expect(error.message).not.toMatch(/mistake|confirmed/);
@@ -42,8 +43,24 @@ test("the letters for examples cover every group of characters", () => {
   const regexes = [/[^a-f]\s./, /\w[\u00e0-\u00ff]\n/];
   const tests = [/[^a-f]/, /[a-f]/, /\s/, /./, /\w/, /[\u00e0-\u00ff]/, /\n/];
   const kind = (char: string): string => tests.map((regex) => Number(regex.test(char))).join("");
-  const covered = new Set(letters(regexes.map((regex) => parse(regex))).map((letter) => kind(letter(0))));
+  const covered = new Set(letters(regexes).map((letter) => kind(letter(0))));
   for (let code = 0; code <= 0xffff; code++) if (!covered.has(kind(String.fromCharCode(code)))) throw new Error(`U+${code.toString(16)} is not covered`);
+});
+
+test("the i flag treats the same characters as equal as JavaScript does", () => {
+  const all = Array.from({ length: 0x10000 }, (_, code) => String.fromCharCode(code));
+  const matched = (regex: RegExp, text = all.join("")): string => (text.match(new RegExp(regex.source, `${regex.flags}g`)) ?? []).join("");
+  // What the library gets is a text without the flag. The part in brackets is about one character.
+  const written = (source: string): RegExp => new RegExp(/^\^\(\?:(.*)\)\$$/s.exec(forLibrary({ source: `^${source}$`, flags: "i" }).source)![1]!);
+  const hex = (char: string): string => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`;
+  const cased = all.filter((char) => char.toUpperCase() !== char || char.toLowerCase() !== char);
+  expect(cased.length).toBeGreaterThan(2000);
+  // Only these can be equal to another one, which the sets below check for all characters.
+  const some = cased.join("");
+  for (const char of cased) if (matched(written(hex(char)), some) !== matched(new RegExp(hex(char), "i"), some)) throw new Error(`U+${hex(char)} is read in another way`);
+  for (const source of ["\\w", "\\W", "\\d", "\\D", "\\s", "\\S", ".", "[^k]", "[a-z]", "[^A-Z]", "[\\W_]", "[^\\W]", "[\\u0080-\\u024f]", "[^\\u0370-\\u04ff]", "[Z-a]", "[\\0-\\uffff]"]) {
+    expect(matched(written(source)) === matched(new RegExp(source, "i")), source).toBe(true);
+  }
 });
 
 test("random schedules: the number of runs agrees with croner", () => {

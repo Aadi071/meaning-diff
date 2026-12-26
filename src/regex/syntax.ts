@@ -48,32 +48,69 @@ export function matchesWholeText(regex: Regex): boolean {
   }
 }
 
+type Range = [min: number, max: number];
+
+/** For each character, all that the i flag makes equal to it. Characters without such a partner are left out. */
+let partners: Map<number, number[]> | undefined;
+
+function findPartners(): Map<number, number[]> {
+  const groups = new Map<string, number[]>();
+  for (let code = 0; code <= 0xffff; code++) {
+    const char = String.fromCharCode(code);
+    const upper = char.toUpperCase();
+    // Without the u flag, letters such as \u00df keep their form, and none outside ASCII is equal to one inside.
+    const form = upper.length > 1 || (code > 127 && upper.charCodeAt(0) < 128) ? char : upper;
+    groups.set(form, [...(groups.get(form) ?? []), code]);
+  }
+  return new Map([...groups.values()].filter((group) => group.length > 1).flatMap((group) => group.map((code) => [code, group])));
+}
+
+/** The characters from `min` to `max`. With the i flag, those that differ only in case are added. */
+function ranges(min: number, max: number, flags: string): Range[] {
+  if (!flags.includes("i")) return [[min, max]];
+  partners ??= findPartners();
+  const codes = new Set<number>();
+  for (let code = min; code <= max; code++) for (const one of partners.get(code) ?? [code]) codes.add(one);
+  const joined: Range[] = [];
+  for (const code of [...codes].sort((a, b) => a - b)) {
+    const last = joined.at(-1);
+    if (last?.[1] === code - 1) last[1] = code;
+    else joined.push([code, code]);
+  }
+  return joined;
+}
+
 /**
  * Write a regex for the comparison library, using only syntax that it is known to read correctly.
  * The library also takes text around a match to be free of line breaks, so that text is spelled out here.
  */
 export function forLibrary(regex: Regex): RegExp {
-  const flag = [...regex.flags].find((name) => !"dgs".includes(name));
+  const flag = [...regex.flags].find((name) => !"dgis".includes(name));
   if (flag) throw new NotExact(`the ${flag} flag`);
   const any = "[^]*";
   const dot = regex.flags.includes("s") ? "[^]" : ".";
 
   const unit = (code: number): string => `\\u${code.toString(16).padStart(4, "0")}`;
+  // Sets such as \w and \s hold both cases of a letter or none, so the i flag does not change them.
+  const listed = (min: number, max = min): string => ranges(min, max, regex.flags).map(([from, to]) => (from === to ? unit(from) : `${unit(from)}-${unit(to)}`)).join("");
   const set = (node: AST.CharacterSet): string => {
     if (node.kind === "property") throw new NotExact("\\p");
     return node.kind === "any" ? dot : node.raw;
   };
   const inClass = (node: AST.CharacterClassElement): string => {
-    if (node.type === "Character") return unit(node.value);
-    if (node.type === "CharacterClassRange") return `${unit(node.min.value)}-${unit(node.max.value)}`;
+    if (node.type === "Character") return listed(node.value);
+    if (node.type === "CharacterClassRange") return listed(node.min.value, node.max.value);
     if (node.type === "CharacterSet") return set(node);
     throw new NotExact("the v flag");
   };
   const all = (nodes: AST.Alternative[]): string => nodes.map(({ elements }) => elements.map(write).join("")).join("|");
   const write = (node: AST.Element): string => {
     switch (node.type) {
-      case "Character":
-        return unit(node.value);
+      case "Character": {
+        // Brackets around every character would make the library clearly slower.
+        const all = listed(node.value);
+        return all === unit(node.value) ? all : `[${all}]`;
+      }
       case "CharacterSet":
         return set(node);
       case "CharacterClass":
@@ -124,15 +161,16 @@ export type Letter = (position: number) => string;
  * One letter for each group of characters that both regexes treat alike.
  * Trying only these is enough to reach every situation that the two can be in.
  */
-export function letters(patterns: AST.Pattern[]): Letter[] {
+export function letters(regexes: Regex[]): Letter[] {
   const tests = new Map<string, (char: string) => boolean>();
   const cuts = new Set([0]);
-  const range = (min: number, max: number): void => {
-    cuts.add(min).add(max + 1);
-    tests.set(`${min}-${max}`, (char) => char.charCodeAt(0) >= min && char.charCodeAt(0) <= max);
-  };
-  for (const pattern of patterns) {
-    visitRegExpAST(pattern, {
+  for (const regex of regexes) {
+    const range = (min: number, max: number): void => {
+      const all = ranges(min, max, regex.flags);
+      for (const [from, to] of all) cuts.add(from).add(to + 1);
+      tests.set(all.join(), (char) => all.some(([from, to]) => char.charCodeAt(0) >= from && char.charCodeAt(0) <= to));
+    };
+    visitRegExpAST(parse(regex), {
       onCharacterEnter: ({ value, parent }) => parent.type !== "CharacterClassRange" && range(value, value),
       onCharacterClassRangeEnter: ({ min, max }) => range(min.value, max.value),
       onCharacterSetEnter: ({ kind, raw }) => {
