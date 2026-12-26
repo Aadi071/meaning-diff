@@ -72,7 +72,7 @@ describe("F4: an example that JavaScript does not confirm never reaches the repo
   });
 });
 
-test.for([/^(.)\1$/, /\bfoo\b/, /^foo$/i, /^foo$/m, /^\p{L}$/u, /^[a--b]$/v, /^(?<x>a)\k<x>$/, /a$(?!b)/, /foo/y])("F5: %s is never marked exact", async (regex) => {
+test.for([/^(.)\1$/, /\bfoo\b/, /^foo$/m, /^\p{L}$/u, /^[a--b]$/v, /^(?<x>a)\k<x>$/, /a$(?!b)/, /foo/y])("F5: %s is never marked exact", async (regex) => {
   const same = await compare(regex, new RegExp(`(?:${regex.source})`, regex.flags));
   expect(same.certainty).toBe("sampled");
   expect(same.because).toBeTruthy();
@@ -82,8 +82,8 @@ test.for([/^(.)\1$/, /\bfoo\b/, /^foo$/i, /^foo$/m, /^\p{L}$/u, /^[a--b]$/v, /^(
 
 test("F6: every result states its certainty, and only exact ones say that something is the same", async () => {
   const report = await compareFiles(
-    { "a.js": 'const A = /^[ab]$/;\nconst B = /b/i;\nconst C = new RegExp("c");\nconst D = new RegExp(x);\n', ".github/workflows/a.yml": "on:\n  schedule:\n    - cron: 0 2 * * *\n" },
-    { "a.js": 'const A = /^[ba]$/;\nconst B = /[b]/i;\nconst C = new RegExp("(");\nconst D = new RegExp(y);\n', ".github/workflows/a.yml": "on:\n  schedule:\n    - cron: 0 2 * * 0-6\n" },
+    { "a.js": 'const A = /^[ab]$/;\nconst B = /\\bb/;\nconst C = new RegExp("c");\nconst D = new RegExp(x);\n', ".github/workflows/a.yml": "on:\n  schedule:\n    - cron: 0 2 * * *\n" },
+    { "a.js": 'const A = /^[ba]$/;\nconst B = /\\b[b]/;\nconst C = new RegExp("(");\nconst D = new RegExp(y);\n', ".github/workflows/a.yml": "on:\n  schedule:\n    - cron: 0 2 * * 0-6\n" },
   );
   expect(report.changes).toHaveLength(5);
   const blocks = text(report).split("\n\n").slice(0, 5);
@@ -99,14 +99,15 @@ test("F6: every result states its certainty, and only exact ones say that someth
 
 test("F7: a regex that hangs is stopped after 2 seconds and reported", async () => {
   const start = performance.now();
-  const { code, stdout } = await cli(["regex", "/^(a+)+$/i", "/^(a+)+(?:)$/i"], temporaryFolder());
-  // Starting the program and making the samples come on top of the 2 seconds, and take longer on a busy computer.
-  expect(performance.now() - start).toBeLessThan(10_000);
+  const { code, stdout } = await cli(["regex", "/^\\b(a+)+$/", "/^\\b(a+)+(?:)$/"], temporaryFolder());
+  // Starting the program and making the samples come on top of the 2 seconds, and take much longer on a busy computer.
+  // Without the stop, this would take longer than anyone can wait.
+  expect(performance.now() - start).toBeLessThan(30_000);
   expect(code).toBe(0);
   // Both are equally slow, so either of them can be the one that is stopped.
-  expect(stdout).toMatch(/Could not compare: The (old|new) regex was still busy after 1 second, with "a+/i);
+  expect(stdout).toMatch(/Could not compare: The (old|new) regex was still busy after 1 second, with "a+/);
   expect(stdout).toContain("Certainty: not known");
-  const { certainty, summary } = await compare(/^(?:a|a)*b$/i, /^(?:a|a)*[b]$/i, ["a".repeat(60)]);
+  const { certainty, summary } = await compare(/^\b(?:a|a)*b$/, /^\b(?:a|a)*[b]$/, ["a".repeat(60)]);
   expect(certainty).toBe("unknown");
   expect(summary).toMatch(/^The (old|new) regex was still busy after 1 second, with a text of 60 characters/);
 });

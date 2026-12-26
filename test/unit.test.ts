@@ -73,12 +73,27 @@ describe("comparing regexes", () => {
   });
 
   test("flags are part of the comparison", async () => {
-    expect(await compareRegexes(/^foo$/, /^foo$/i)).toMatchObject({ certainty: "sampled", lost: [], because: "the i flag" });
+    expect(await compareRegexes(/^foo$/, /^foo$/i)).toMatchObject({ certainty: "exact", lost: [] });
     expect((await compareRegexes(/^foo$/, /^foo$/i)).gained[0]).toMatch(/[FO]/);
     expect(await compareRegexes(/a.b/, /a.b/s)).toMatchObject({ certainty: "exact", lost: [] });
     expect((await compareRegexes(/^a$/, /^a$/m)).gained[0]).toMatch(/\n/);
     const g = await compareRegexes(/^a$/, /^a$/g);
     expect([g.certainty, g.notes!.join()]).toEqual(["exact", expect.stringContaining("The g flag was added")]);
+  });
+
+  test("the i flag is compared exactly", async () => {
+    expect(await compareRegexes(/^[a-f0-9]+$/i, /^[A-F\d]+$/i)).toMatchObject({ certainty: "exact", summary: "Matches exactly the same text." });
+    expect(await compareRegexes(/^[a-z]+$/i, /^[a-zA-Z]+$/)).toMatchObject({ certainty: "exact", summary: "Matches exactly the same text." });
+    // A range that crosses the letters, and a character class that leaves a letter out.
+    expect((await compareRegexes(/^[Z-a]$/i, /^[Z-a]$/)).lost.sort()).toEqual(["A", "z"]);
+    expect((await compareRegexes(/^[^a]$/, /^[^a]$/i)).lost).toEqual(["A"]);
+  });
+
+  test("the samples add examples that the exact comparison takes for the same as another", async () => {
+    // A real change in date-fns. "十月" and "10月" lead to the same situation, but both are worth showing.
+    const { certainty, gained } = await compareRegexes(/^(十[二一]|\d|1[12])月/i, /^(十[二一]?|\d|1[0-2])月/i);
+    expect(certainty).toBe("exact");
+    expect(gained).toEqual(expect.arrayContaining(["十月", "10月"]));
   });
 
   test("changed groups are mentioned", async () => {

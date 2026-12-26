@@ -1,5 +1,5 @@
 import { RB } from "@gruhn/regex-utils";
-import { engine, forLibrary, letters, NotExact, parse, type Regex } from "./syntax.js";
+import { engine, forLibrary, letters, NotExact, type Regex } from "./syntax.js";
 
 export type Library = typeof RB;
 type Language = ReturnType<Library>;
@@ -26,21 +26,25 @@ const MISTAKE = "a mistake in the comparison library, which JavaScript's own eng
  * The search goes through texts from short to long, one for each situation that the two regexes can be in together.
  * JavaScript checks what the library says about both of them at every step. That also protects a result without
  * differences, which has no example to confirm.
+ *
+ * `time` is a limit for the search in milliseconds. Reading the regexes comes on top.
  */
-export function compareExactly(before: Regex, after: Regex, library: Library = RB): Directions {
+export function compareExactly(before: Regex, after: Regex, library: Library = RB, time = Infinity): Directions {
   const [written, rewritten] = [forLibrary(before), forLibrary(after)];
   const old = library(written);
   // Reading takes the library most of its time. After a change such as `\/` to `/`, there is only one regex to read.
   const now = written.source === rewritten.source ? old : library(rewritten);
   const [oldEngine, newEngine] = [engine(before), engine(after)];
-  const alphabet = letters([parse(before), parse(after)]);
+  const alphabet = letters([before, after]);
 
   const largest = Math.max(size(old.regex), size(now.regex));
   const most = MOST_GROWTH + 2 * largest;
   const found: Directions = { lost: [], gained: [] };
   const seen = new Set([key(old, now)]);
   const queue: [text: string, old: Language, now: Language][] = [["", old, now]];
+  const end = performance.now() + time;
   for (const [text, was, is] of queue) {
+    if (performance.now() > end) throw new NotExact(TOO_MUCH);
     const [matched, matches] = [oldEngine.test(text), newEngine.test(text)];
     if (matched !== acceptsEmpty(was.regex) || matches !== acceptsEmpty(is.regex)) throw new NotExact(MISTAKE);
     if (matched !== matches) {

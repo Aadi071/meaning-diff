@@ -30,7 +30,7 @@ export interface Comparison {
   altered?: Altered[];
   /** The result in one or two sentences. For "unknown", the reason. */
   summary?: string;
-  /** Why the result is not exact, for example "the i flag". */
+  /** Why the result is not exact, for example "a backreference". */
   because?: string;
   /** How many samples were tried. */
   samples?: number;

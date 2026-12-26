@@ -42,4 +42,4 @@ Add syntax to the exact comparison only when it also gets into `test/random-rege
 
 - A result that is wrong or hard to understand
 - A [plugin](docs/plugins.md) for another format
-- The `i` flag in the exact comparison. It is the most common reason for samples
+- `\b`, or `$` in the middle, in the exact comparison. They are the most common reasons for samples

@@ -95,7 +95,7 @@ Every result says how it was found.
 | **not known** | It could not be compared, and the reason is given |
 
 - Every example was tried with JavaScript's own regex engine, in both versions.
-- The exact comparison uses [`@gruhn/regex-utils`](https://github.com/gruhn/regex-utils). Syntax that it cannot handle safely goes to samples: backreferences, `\b`, `\p{...}`, `^` or `$` in the middle, and the flags `i`, `m`, `u`, `v` and `y`. So do regexes that would take too long.
+- The exact comparison uses [`@gruhn/regex-utils`](https://github.com/gruhn/regex-utils). Syntax that it cannot handle safely goes to samples: backreferences, `\b`, `\p{...}`, `^` or `$` in the middle, and the flags `m`, `u`, `v` and `y`. So do regexes that would take too long.
 - Samples are made from both regexes, with small edits, and from strings in your tests that mention the same name. They do not change between runs.
 - A regex that hangs is stopped, and the report names it with the text it was trying.
 
