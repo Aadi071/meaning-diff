@@ -1,6 +1,6 @@
 {
   "name": "meaning-diff",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "See what a changed regex or cron schedule now does differently, with real examples.",
   "keywords": [
     "regex",
