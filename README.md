@@ -101,14 +101,17 @@ Every result says how it was found.
 
 ## What it finds
 
-- **Regexes** in JavaScript and TypeScript files: `/literals/`, and `new RegExp("...")` with plain text.
+- **Regexes** in JavaScript and TypeScript files: `/literals/`, and `new RegExp(...)` with texts and constants.
 - **Cron schedules** in GitHub Actions workflows and Kubernetes CronJobs, with their time zones. When both day fields are set, a day needs to match only one of them, and the report warns about that.
+
+Constants are read from the code, also when they are imported from another file in the repo. So when only `TAGS` changed in `tags.ts`, a `new RegExp(TAGS.join("|"))` in another file is compared too, and the report names the constant. Nothing from the project is run for this.
 
 Old and new are paired by file and name, so code can move within a file, and files can be renamed. When several have changed under one name, the most alike ones are paired. When that is not clear, their place in the code decides, and the report says so.
 
 ## Limits
 
-- A regex built from variables is reported as changed, but not compared.
+- A regex with parts that are only known when the code runs, such as the input of a function, is reported as changed, but not compared. The same goes for constants from packages, and for import paths that need a setting, such as `@/tags`.
+- A constant list counts as fixed when the file that defines it and the file that uses it do not change it. A third file that changes it while the code runs is not noticed.
 - What captured groups contain is not compared. The report says when their number or names changed.
 - Files over 1 MB and `.min.js` files are skipped. The first are listed as "Not checked".
 - Kubernetes files with templates, such as Helm charts, are listed as "Not checked" when they cannot be read.

@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn, type ExecFileSyncOptionsWithStringEncoding } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -128,6 +128,40 @@ export async function readFiles(root: string, commit: string | undefined, files:
     at += Number(size) + 1;
   }
   return found;
+}
+
+/** Reads single files from a commit, or from the working folder, each of them once. */
+export function fileReader(root: string, commit: string | undefined, most: number): (file: string) => string | undefined {
+  const known = new Map<string, string | undefined>();
+  let paths: Set<string> | undefined;
+  const readOne = (file: string): string | undefined => {
+    if (commit === undefined) {
+      const full = path.join(root, file);
+      // A link could lead out of the repo.
+      return existsSync(full) && lstatSync(full).isFile() ? readFileSync(full, "utf8") : undefined;
+    }
+    const options: ExecFileSyncOptionsWithStringEncoding = { cwd: root, encoding: "utf8", maxBuffer: 1 << 30, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] };
+    paths ??= new Set(list(execFileSync("git", ["ls-tree", "-r", "-z", "--name-only", commit], options)));
+    // Starting Git takes some time, so this is limited.
+    return paths.has(file) && most-- > 0 ? execFileSync("git", ["cat-file", "blob", `${commit}:${file}`], options) : undefined;
+  };
+  return (file) => {
+    if (!known.has(file)) known.set(file, readOne(file));
+    return known.get(file);
+  };
+}
+
+/** All imports of files in the repo, such as `./tags`. */
+export async function allImports(root: string, commit: string | undefined): Promise<{ file: string; wanted: string }[]> {
+  const pattern = `(from|require[[:space:]]*\\()[[:space:]]*["']\\.[^"']*["']`;
+  const files = ["js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts"].map((ending) => `*.${ending}`);
+  // Git fails when nothing is found.
+  const output = (await attempt(root, "grep", "-z", "-o", "--no-line-number", "--no-column", "--no-color", "-I", "-E", "-e", pattern, ...(commit ? [commit] : ["--untracked"]), "--", ...files)) ?? "";
+  return output.split("\n").flatMap((line) => {
+    const [name, found] = line.split("\0");
+    const wanted = found?.slice(found.search(/["']/) + 1, -1);
+    return name && wanted ? [{ file: commit ? name.slice(commit.length + 1) : name, wanted }] : [];
+  });
 }
 
 /** Files that contain one of these words. */

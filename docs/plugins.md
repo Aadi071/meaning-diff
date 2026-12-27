@@ -7,7 +7,8 @@ interface MeaningPlugin<T> {
   kind: string;
   files: RegExp;
   labels?: { lost?: string; gained?: string; quote?: boolean };
-  find(file: { path: string; text: string }): { address: string; line: number; text: string; value: T }[];
+  dependent?: RegExp;
+  find(file: { path: string; text: string }, readFile?: (path: string) => string | undefined): { address: string; line: number; text: string; value: T; notes?: string[] }[];
   compare(before: T, after: T, context?: Context): Promise<Comparison>;
 }
 ```
@@ -20,10 +21,14 @@ interface MeaningPlugin<T> {
 
 **`find`** returns the items in one version of a file. It is called for both versions of each changed file.
 
+- `readFile` gives the text of another file in the same version, with its path from the repo root.
 - `address` is the name an item belongs to. It must stay the same when code moves, so do not put a line number in it.
 - `text` is shown in the report. Items with the same text count as unchanged.
 - `value` is what `compare` gets.
+- `notes` are added to the report when the item changed.
 - Throw when the file cannot be read. It is then listed as "Not checked".
+
+**`dependent`** is only needed when `find` uses `readFile`. An unchanged JavaScript or TypeScript file that contains it is checked too, when it imports a changed file.
 
 **`compare`** gets the two values of a changed item.
 

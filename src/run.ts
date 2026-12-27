@@ -1,6 +1,7 @@
 import { availableParallelism } from "node:os";
 import { cron } from "./cron/find.js";
-import { changedFiles, commitOf, filesWith, findRoot, pullRequestBase, readFiles, splitPoint, type PullRequest } from "./git.js";
+import { allImports, changedFiles, commitOf, fileReader, filesWith, findRoot, pullRequestBase, readFiles, splitPoint, type PullRequest } from "./git.js";
+import { importersOf } from "./imports.js";
 import { pair, type Item } from "./pair.js";
 import { regex } from "./regex/find.js";
 import { SetupError, type Change, type Context, type Labels, type MeaningPlugin, type Report, type Single, type SourceFile } from "./types.js";
@@ -22,6 +23,8 @@ export const BUILT_IN = [regex, cron] as unknown as MeaningPlugin[];
 const LARGEST = 1_000_000;
 const TEST_FILE = /(^|\/)(tests?|specs?|__tests__)\/.*\.[cm]?[jt]sx?$|[._-](test|spec)\.[cm]?[jt]sx?$/;
 const MOST_TEST_FILES = 20;
+/** How many other files are read for the values in them. */
+const MOST_OTHER_FILES = 300;
 
 export const labelsOf = ({ labels }: MeaningPlugin): Labels => ({ lost: "No longer included", gained: "Now included", quote: false, ...labels });
 
@@ -53,11 +56,26 @@ export async function check({ dir, base, head, pullRequest, plugins = [] }: Opti
   ]);
   const jobs: (() => Promise<Change>)[] = [];
   const tests = testFinder(root, headCommit);
+  const touched = new Set(files.flatMap(({ before, after }) => [before ?? [], after ?? []].flat()));
+  const readOther = fileReader(root, headCommit, MOST_OTHER_FILES);
+  // A file that did not change is the same in both versions.
+  const [readOld, readNow] = [old, now].map((texts) => (file: string) => clean(touched.has(file) ? texts.get(file) : readOther(file)));
+  const importers = touched.size && all.some(({ dependent }) => dependent) ? [...importersOf(touched, await allImports(root, headCommit))].filter((file) => !touched.has(file)) : [];
+  const unchanged = [...(await readFiles(root, headCommit, importers))].filter(([, text]) => text.length <= LARGEST);
   for (const plugin of all) {
     const [left, right]: [Item[], Item[]] = [[], []];
+    for (const [path, text] of unchanged) {
+      if (!plugin.dependent?.test(text) || !plugin.files.test(path)) continue;
+      const texts = new Map([[path, text]]);
+      const [before, after] = [find(plugin, path, texts, path, readOld), find(plugin, path, texts, path, readNow)];
+      // A file that could not be read has not changed either, so it is not worth a message.
+      if (typeof before === "string" || typeof after === "string") continue;
+      left.push(...before);
+      right.push(...after);
+    }
     for (const { before, after } of files) {
       // Without one side, everything on the other side would wrongly look added or removed.
-      const sides = [find(plugin, before, old, after ?? before!), find(plugin, after, now, after ?? before!)];
+      const sides = [find(plugin, before, old, after ?? before!, readOld), find(plugin, after, now, after ?? before!, readNow)];
       const problem = sides.map((side) => (typeof side === "string" ? side : "")).find(Boolean);
       if (problem) report.unread.push({ file: after ?? before!, problem });
       else for (const [i, list] of [left, right].entries()) list.push(...(sides[i] as Item[]));
@@ -69,7 +87,7 @@ export async function check({ dir, base, head, pullRequest, plugins = [] }: Opti
     for (const { before, after, guessed } of changed) {
       jobs.push(async () => {
         const result = await plugin.compare(before.value, after.value, { file: after.file, address: after.address, tests });
-        const notes = [...(result.notes ?? []), ...(guessed ? ["Several items changed here, and it is not clear which belong together. These two were paired by their place in the code."] : [])];
+        const notes = [...(after.notes ?? before.notes ?? []), ...(result.notes ?? []), ...(guessed ? ["Several items changed here, and it is not clear which belong together. These two were paired by their place in the code."] : [])];
         const side = ({ file, line, text }: Item): Change["before"] => ({ file, line, text });
         return { kind: plugin.kind, address: after.address, before: side(before), after: side(after), ...result, notes };
       });
@@ -94,16 +112,18 @@ function rank({ certainty, lost, gained, altered }: Change): number {
 }
 
 /** The items in one version of a file, or the reason why it could not be read. */
-function find(plugin: MeaningPlugin, file: string | undefined, texts: Map<string, string>, key: string): Item[] | string {
+function find(plugin: MeaningPlugin, file: string | undefined, texts: Map<string, string>, key: string, readFile?: (path: string) => string | undefined): Item[] | string {
   const text = file === undefined ? undefined : texts.get(file);
   if (file === undefined || text === undefined || !plugin.files.test(file)) return [];
   if (text.length > LARGEST) return "larger than 1 MB";
   try {
-    return plugin.find({ path: file, text: text.replace(/^\uFEFF/, "").replaceAll("\r\n", "\n") }).map((item) => ({ ...item, file, key: `${key}\0${item.address}` }));
+    return plugin.find({ path: file, text: clean(text) }, readFile).map((item) => ({ ...item, file, key: `${key}\0${item.address}` }));
   } catch (error) {
     return (error as Error).message.split("\n")[0]!;
   }
 }
+
+const clean = <T extends string | undefined>(text: T): T => text?.replace(/^\uFEFF/, "").replaceAll("\r\n", "\n") as T;
 
 /** Finds test files by the words in them. Each search is done once. */
 function testFinder(root: string, commit: string | undefined): Context["tests"] {
