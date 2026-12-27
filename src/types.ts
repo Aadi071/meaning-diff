@@ -11,6 +11,8 @@ export interface Found<T = unknown> {
   /** How it is shown in the report. */
   text: string;
   value: T;
+  /** Things the reader must know about it. */
+  notes?: string[];
 }
 
 export type Certainty = "exact" | "sampled" | "unknown";
@@ -59,8 +61,16 @@ export interface MeaningPlugin<T = unknown> {
   /** Which files to read. Tested on the path from the repo root, with forward slashes. */
   files: RegExp;
   labels?: Partial<Labels>;
-  /** Find items in one file version, each with a stable address. Throw when the file cannot be read. */
-  find(file: SourceFile): Found<T>[];
+  /**
+   * Set this when items can take values from imported files. An unchanged file that contains this
+   * is then checked too, when it imports a changed file, directly or through other files.
+   */
+  dependent?: RegExp;
+  /**
+   * Find items in one file version, each with a stable address. Throw when the file cannot be read.
+   * `readFile` gives the text of another file in the same version, with its path from the repo root.
+   */
+  find(file: SourceFile, readFile?: (path: string) => string | undefined): Found<T>[];
   compare(before: T, after: T, context?: Context): Promise<Comparison>;
 }
 

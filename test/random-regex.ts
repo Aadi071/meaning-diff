@@ -1,12 +1,17 @@
-/** Random regexes, and pairs of them that differ only a little. The same seed always gives the same ones. */
-export function randomRegexes(seed: number) {
+/** Numbers from 0 to 1. The same seed always gives the same ones. */
+export function randomNumbers(seed: number): () => number {
   let state = seed;
-  const random = (): number => {
+  return () => {
     state = (state + 0x6d2b79f5) | 0;
     let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
     mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
   };
+}
+
+/** Random regexes, and pairs of them that differ only a little. */
+export function randomRegexes(seed: number) {
+  const random = randomNumbers(seed);
   const below = (n: number): number => Math.floor(random() * n);
   const pick = <T>(list: readonly T[]): T => list[below(list.length)]!;
 

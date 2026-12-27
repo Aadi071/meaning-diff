@@ -3,7 +3,9 @@ import { expect, test } from "vitest";
 import { countRuns, parseSchedule } from "../dist/cron/schedule.js";
 import { compareExactly } from "../dist/regex/exact.js";
 import { engine, forLibrary, letters, NotExact } from "../dist/regex/syntax.js";
-import { everyText, literal, randomRegexes } from "./random-regex.js";
+import { findRegexes } from "../dist/regex/find.js";
+import { randomCode } from "./random-code.js";
+import { everyText, literal, randomNumbers, randomRegexes } from "./random-regex.js";
 
 const TEXTS = everyText(["a", "b", "A", "-", "1", "\n"], 4);
 
@@ -37,6 +39,36 @@ test.for([1, 2, 3])("random regexes: exact results agree with JavaScript, seed %
     for (const text of result.gained) expect([old.test(text), now.test(text)], about).toEqual([false, true]);
   }
   expect(exact).toBeGreaterThan(50);
+});
+
+// A wrong value of a constant would lead to a wrong result about its regex. So each program is run, to see what JavaScript builds.
+test.for([1, 2, 3])("random code: constants have the value that JavaScript gives them, seed %i", (seed) => {
+  const random = randomNumbers(seed);
+  let known = 0;
+  for (let i = 0; i < 1500; i++) {
+    const code = randomCode(random);
+    const lines = code.split("\n");
+    const built = new Map<number, Set<string>>();
+    let program: (record: (line: number, regex: RegExp) => void) => void;
+    try {
+      program = new Function("rec", lines.map((line, at) => line.replaceAll("rec(", `rec(${at + 1}, `)).join("\n")) as typeof program;
+    } catch {
+      // Such as two constants with one name.
+      continue;
+    }
+    try {
+      program((line, regex) => built.set(line, (built.get(line) ?? new Set()).add(String(regex))));
+    } catch {
+      // What was built before the error counts.
+    }
+    for (const { line, text, value } of findRegexes({ path: "a.js", text: code })) {
+      // Lines with more than one regex would need more work to tell them apart.
+      if ("code" in value || text === "/r/g" || !built.has(line) || lines[line - 1]!.split("rec(").length !== 2) continue;
+      known++;
+      expect([...built.get(line)!], `line ${line} of\n${code}`).toContain(text);
+    }
+  }
+  expect(known).toBeGreaterThan(1000);
 });
 
 test("the letters for examples cover every group of characters", () => {

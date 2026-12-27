@@ -1,46 +1,16 @@
-import { parse as parseCode, type ParserPlugin } from "@babel/parser";
 import type { Comparison, Context, Found, MeaningPlugin, SourceFile } from "../types.js";
+import { children, isNode, nameOf, read, shapeOf, type Node } from "./code.js";
 import { compareRegexes } from "./compare.js";
+import { Constants, type ReadFile } from "./constants.js";
+import type { Scope } from "./scopes.js";
 import { show, type Regex } from "./syntax.js";
 
 /** Code that builds a regex from variables. Its value is not known without running it. */
 export interface Built {
+  /** Equal when only the layout of the code differs. */
   code: string;
-}
-
-type Node = { type: string; start: number; loc: { start: { line: number } } } & Record<string, unknown>;
-
-function read({ path, text }: SourceFile): Node {
-  const typed = /\.[cm]?ts$/.test(path);
-  const plugins: ParserPlugin[] = ["decorators-legacy", ...((typed ? ["typescript"] : /\.tsx$/.test(path) ? ["typescript", "jsx"] : ["flow", "jsx"]) as ParserPlugin[])];
-  const file = parseCode(text, {
-    sourceType: "unambiguous",
-    plugins,
-    errorRecovery: true,
-    allowReturnOutsideFunction: true,
-    allowAwaitOutsideFunction: true,
-    allowSuperOutsideMethod: true,
-    allowUndeclaredExports: true,
-  });
-  return file.program as unknown as Node;
-}
-
-const isNode = (value: unknown): value is Node => typeof (value as Node | null)?.type === "string";
-
-function children(node: Node): Node[] {
-  return Object.entries(node).flatMap(([key, value]) => (/^(loc|extra|errors|.*[cC]omments)$/.test(key) ? [] : [value].flat().filter(isNode)));
-}
-
-/** A name or a chain of names, such as `exports.PHONE`. */
-function nameOf(node: unknown): string | undefined {
-  if (!isNode(node)) return undefined;
-  if (node.type === "Identifier") return node.name as string;
-  if (node.type === "PrivateName") return `#${nameOf(node.id)}`;
-  if (node.type === "StringLiteral" || node.type === "NumericLiteral") return String(node.value);
-  if (node.type === "ThisExpression") return "this";
-  if (node.type !== "MemberExpression" || (node.computed && !/Literal$/.test((node.property as Node).type))) return undefined;
-  const [object, property] = [nameOf(node.object), nameOf(node.property)];
-  return object && property && `${object}.${property}`;
+  /** What could be read about each constant in it. When this changes, the regex does too. */
+  parts: Record<string, string>;
 }
 
 /** The name that a piece of code gives to what is inside it. */
@@ -66,36 +36,36 @@ function plainText(node: unknown): string | undefined {
   return left === undefined || right === undefined ? undefined : left + right;
 }
 
-/** The regex that `new RegExp(...)` makes, when that is clear from the code. */
-function constructed([pattern, options]: Node[]): Regex | undefined {
-  const flags = options ? plainText(options) : "";
-  if (pattern?.type === "RegExpLiteral") return flags === undefined ? undefined : { source: pattern.pattern as string, flags: options ? flags : (pattern.flags as string) };
-  const source = plainText(pattern);
-  return source === undefined || flags === undefined ? undefined : { source, flags };
-}
+/** An unchanged file is read twice in a row, with the old and with the new constants. */
+let last: SourceFile & { program?: Node } = { path: "", text: "" };
 
-export function findRegexes(file: SourceFile): Found<Regex | Built>[] {
+export function findRegexes(file: SourceFile, readFile?: ReadFile): Found<Regex | Built>[] {
   const found: Found<Regex | Built>[] = [];
-  const visit = (node: Node, names: string[]): void => {
+  if (!last.program || last.path !== file.path || last.text !== file.text) last = { ...file, program: read(file) };
+  const program = last.program!;
+  const constants = /\bRegExp\b/.test(file.text) ? new Constants({ path: file.path, program }, readFile) : undefined;
+  const visit = (node: Node, names: string[], around?: Scope): void => {
     const name = named(node);
+    const scope = constants?.scope(node, around);
     // In `{ a = /x/ }`, two parts of the code have the name `a`.
     const inside = name && name !== names.at(-1) ? [...names, name] : names;
-    const add = (value: Regex | Built, text: string): void => {
-      found.push({ address: inside.join("."), line: node.loc.start.line, text, value });
+    const add = (value: Regex | Built, text: string, notes: string[] = []): void => {
+      found.push({ address: inside.join("."), line: node.loc.start.line, text, value, ...(notes.length && { notes }) });
     };
     if (node.type === "RegExpLiteral") {
       const regex = { source: node.pattern as string, flags: node.flags as string };
       return add(regex, show(regex));
     }
-    if ((node.type === "NewExpression" || node.type === "CallExpression") && nameOf(node.callee) === "RegExp" && (node.arguments as Node[]).length) {
-      const regex = constructed(node.arguments as Node[]);
-      if (regex) return add(regex, show(regex));
-      const code = file.text.slice(node.start, node.end as number).replace(/\s+/g, " ");
-      add({ code }, code);
+    if (constants && (node.type === "NewExpression" || node.type === "CallExpression") && nameOf(node.callee) === "RegExp" && (node.arguments as Node[]).length) {
+      const regex = constants.regex(node, scope);
+      const used = regex ? constants.named(node, scope) : [];
+      if (regex) return add(regex, show(regex), used.length ? [`Built from ${used.join(", ")}.`] : []);
+      const code = file.text.slice(node.start, node.end).replace(/\s*\n\s*/g, " ");
+      add({ code: shapeOf(node), parts: constants.parts(node, scope) }, code);
     }
-    for (const child of children(node)) visit(child, inside);
+    for (const child of children(node)) visit(child, inside, scope);
   };
-  visit(read(file), []);
+  visit(program, []);
   return found;
 }
 
@@ -118,6 +88,8 @@ export function stringsIn(file: SourceFile): string[] {
 
 async function compare(before: Regex | Built, after: Regex | Built, context?: Context): Promise<Comparison> {
   if ("code" in before || "code" in after) {
+    const names = "code" in before && "code" in after && before.code === after.code ? Object.keys({ ...before.parts, ...after.parts }).filter((name) => before.parts[name] !== after.parts[name]) : [];
+    if (names.length) return { certainty: "unknown", lost: [], gained: [], summary: `It is built from variables, and ${names.join(" and ")} changed.` };
     const side = !("code" in after) ? "The old regex is" : !("code" in before) ? "The new regex is" : "It is";
     return { certainty: "unknown", lost: [], gained: [], summary: `${side} built from variables.` };
   }
@@ -136,6 +108,7 @@ export const regex: MeaningPlugin<Regex | Built> = {
   kind: "regex",
   files: /(?<!\.min)\.[cm]?[jt]sx?$/,
   labels: { lost: "No longer matches", gained: "Now matches", quote: true },
+  dependent: /\bRegExp\s*\(/,
   find: findRegexes,
   compare,
 };
